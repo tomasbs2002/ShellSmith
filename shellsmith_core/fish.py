@@ -58,11 +58,12 @@ class Fish:
             result.check_returncode()
         return result.returncode == 0
 
-    def validate(self, source):
+    def validate(self, source, *, capture_errors=False):
         subprocess.run(
             ["fish", "--no-config", "--no-execute"],
             input=source,
             text=True,
+            stderr=subprocess.PIPE if capture_errors else None,
             check=True,
         )
 

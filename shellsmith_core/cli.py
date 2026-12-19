@@ -1,6 +1,8 @@
 """Interactive creation workflow."""
 
 import argparse
+from difflib import unified_diff
+import json
 import re
 import subprocess
 import sys
@@ -8,6 +10,7 @@ import unicodedata
 
 from .codex import Codex
 from .fish import Fish
+from . import testing
 
 
 NAME = re.compile(r"[a-zA-Z][a-zA-Z0-9_-]*")
@@ -74,6 +77,67 @@ def draft_function(backend, shell, name, context):
     return source
 
 
+def approve_plan(backend, shell, name, source, context):
+    plan = backend.ask(
+        "Propose a small functional test plan from the requested behavior, including relevant "
+        "invalid-input and dependency-failure cases. Do not bless defects in the current source. "
+        "Tests only run the selected function with literal args and can assert success or failure, "
+        "exact stdout, and exact argument vectors for calls to mocked tools. Mock stdout and exit "
+        "code supply the dependency's response. Use an empty calls array to verify a tool is not called. "
+        "Use the minimum mocks needed and never invoke real services. Return no cases if these primitives "
+        "cannot exercise meaningful behavior.",
+        context | {"name": name, "source": source, "shell": shell.language},
+        testing.PLAN["properties"],
+    )
+    if not plan["cases"]:
+        print("No suitable isolated functional tests were proposed.")
+        return None
+    testing.validate_plan(plan)
+    print("\nProposed functional tests")
+    print(display(json.dumps(plan, indent=2, ensure_ascii=False)))
+    return plan if confirm("Approve this plan and run it in the sandbox?") else None
+
+
+def test_and_repair(backend, shell, name, original, plan):
+    source = original
+    for attempt in range(2):
+        try:
+            shell.validate(source, capture_errors=True)
+        except subprocess.CalledProcessError as error:
+            detail = error.stderr.strip() or str(error)
+            print(f"FAIL Fish syntax\n{display(detail)}")
+            failures = {"syntax": detail}
+        else:
+            print("Fish syntax passed.")
+            failures = {}
+            for case, errors in zip(plan["cases"], testing.run_plan(name, source, plan)):
+                print(f"{'FAIL' if errors else 'PASS'} {display(case['description'])}")
+                if errors:
+                    failures[case["description"]] = errors
+                    for error in errors:
+                        print(f"  {display(error)}")
+        if not failures:
+            print("Approved functional tests passed in isolation. Live behavior untested.")
+            return source
+        if attempt or not confirm("Ask Codex to draft a repair and rerun the same tests?"):
+            raise ValueError("The approved tests did not pass.")
+        repair = backend.ask(
+            "Repair the function using the fixed test plan and failure details. "
+            "Return only the complete Fish source in the source field. Keep the exact function name "
+            "and address the underlying behavior. Do not modify, bypass, or detect the test harness.",
+            {"name": name, "source": source, "plan": plan, "failures": failures},
+            {"source": STRING},
+        )
+        source = repair["source"].rstrip("\n") + "\n"
+        if not source.strip():
+            raise ValueError("Codex returned an empty repair.")
+        print(display("".join(unified_diff(
+            original.splitlines(keepends=True), source.splitlines(keepends=True),
+            fromfile=f"{name}.fish (original)", tofile=f"{name}.fish (repair)",
+        ))), end="")
+    raise ValueError("The approved tests did not pass.")
+
+
 def create(backend, shell):
     request = input("What should the command do? > ").strip()
     if not request:
@@ -97,15 +161,22 @@ def create(backend, shell):
 
     name = choose_name(shell, plan["names"])
     source = draft_function(backend, shell, name, context)
+    test_plan = None
+    if confirm("Propose isolated functional tests before installation?"):
+        test_plan = approve_plan(backend, shell, name, source, context)
+        if test_plan:
+            source = test_and_repair(backend, shell, name, source, test_plan)
     if not confirm(f"Install to {display(str(shell.destination(name)))}?"):
         print("Installation cancelled.")
         return
     if shell.conflicts(name):
         raise ValueError(f"{name} became unavailable before installation.")
     print(f"Installed {display(str(shell.install(name, source)))}")
+    if test_plan:
+        testing.save_plan(shell, source, test_plan)
 
 
-def manage(command, shell, name, new_name=None):
+def manage(command, shell, name, new_name=None, syntax_only=False):
     if not name or "/" in name or name in (".", "..") or any(
         unicodedata.category(char).startswith("C") for char in name
     ):
@@ -115,8 +186,31 @@ def manage(command, shell, name, new_name=None):
     if command == "show":
         print(display(source), end="" if source.endswith("\n") else "\n")
     elif command == "test":
-        shell.validate(source)
-        print(f"{shell.language} syntax passed. Functional behavior untested.")
+        if syntax_only:
+            shell.validate(source)
+            print(f"{shell.language} syntax passed. Functional behavior untested.")
+            return
+        backend = Codex()
+        plan = testing.load_plan(shell, source)
+        if plan is None:
+            if not confirm("Ask Codex to propose functional tests for this function?"):
+                shell.validate(source)
+                print(f"{shell.language} syntax passed. Functional behavior untested.")
+                return
+            plan = approve_plan(backend, shell, name, source, {})
+            if plan is None:
+                shell.validate(source)
+                print(f"{shell.language} syntax passed. Functional behavior untested.")
+                return
+            testing.save_plan(shell, source, plan)
+        repaired = test_and_repair(backend, shell, name, source, plan)
+        if repaired != source and confirm(f"Replace {path} with the tested repair?"):
+            shell.replace(name, source, repaired)
+            testing.save_plan(shell, repaired, plan)
+            print(f"Updated {path}")
+        elif repaired != source:
+            print("Repair discarded. The installed function still fails the approved tests.")
+            return 1
     elif command == "delete":
         if confirm(f"Delete {path}?"):
             shell.check_unchanged(name, source)
@@ -186,7 +280,7 @@ def main():
     commands.add_parser("list", help="List functions in the user Fish directory")
     for command, help_text in {
         "show": "Display function source",
-        "test": "Validate Fish syntax",
+        "test": "Validate and test a Fish function, with optional repair",
         "delete": "Remove a function after approval",
         "rename": "Rename a function after approval",
         "explain": "Explain a function with Codex",
@@ -196,6 +290,8 @@ def main():
         subparser.add_argument("name")
         if command == "rename":
             subparser.add_argument("new_name", nargs="?")
+        if command == "test":
+            subparser.add_argument("--syntax-only", action="store_true", help="Check syntax without running the function")
     args = parser.parse_args()
     if args.command == "help":
         parser.print_help()
@@ -208,7 +304,10 @@ def main():
             for name in shell.names():
                 print(display(name))
         else:
-            manage(args.command, shell, args.name, getattr(args, "new_name", None))
+            return manage(
+                args.command, shell, args.name, getattr(args, "new_name", None),
+                getattr(args, "syntax_only", False),
+            ) or 0
     except (EOFError, KeyboardInterrupt):
         print("\nCancelled.", file=sys.stderr)
         return 130
