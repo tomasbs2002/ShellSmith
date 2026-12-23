@@ -1,63 +1,130 @@
-# ShellSmith
+<h1 align="center">ShellSmith</h1>
 
-ShellSmith helps you create and manage standalone Fish functions. The first version uses the Codex CLI for drafting, editing, and explanations.
+<p align="center">
+  Describe a command. Review the Fish function. Choose whether to install it.
+</p>
 
-## Run from a checkout
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#commands">Commands</a> ·
+  <a href="#functional-tests-and-repairs">Testing and repair</a> ·
+  <a href="LICENSE">MIT license</a>
+</p>
 
-Have Python 3, Fish, and Codex on your PATH and sign in to Codex as usual. From the checkout, run:
+ShellSmith uses the Codex CLI to draft Fish functions from plain English. Each command lives in an ordinary `.fish` file you can read, edit, and run without ShellSmith or Codex. You can also manage functions you wrote yourself.
+
+## Quick start
+
+Run the examples from the repository root with **Python 3.9+** and **Fish** on your `PATH`. No third-party Python packages are required. You can [inspect existing functions](#inspect-existing-functions-without-codex) without signing in.
+
+### Create your first function
+
+For drafting, put the **Codex CLI** on your `PATH` and sign in with an account that has model access.
+
+> [!NOTE]
+> Codex receives your request and clarification answers. Depending on the command, it may also receive function source, problem reports, and test diagnostics. Omit secrets and only share material suitable for your configured model service.
 
 ```sh
 ./shellsmith create
 ```
 
-To invoke it as `shellsmith create` from elsewhere, add the checkout directory to your PATH. Removing that entry and the checkout removes ShellSmith. Installed commands are ordinary `NAME.fish` files in the user’s Fish configuration directory. They can be edited or removed independently.
+Try this request at the prompt.
+
+> Create a directory and move into it. Make missing parent directories and only change directories if creation succeeds. Handle paths with spaces.
+
+Choose a suggested name or enter your own, such as `mkcd`. Review the source, explanation, and usage examples. ShellSmith checks the syntax and offers [isolated tests](#functional-tests-and-repairs) before asking to install the file.
+
+If you installed it as `mkcd`, try it in Fish.
+
+```fish
+mkcd "demo/my project"
+pwd
+```
+
+Your working directory should now end in `/demo/my project`.
+
+### Inspect existing functions without Codex
+
+```sh
+./shellsmith list
+```
+
+This lists regular `.fish` files in your Fish functions directory. An empty directory produces no output. Use a listed name without the extension to inspect the source or check syntax.
+
+For example, here’s a local session with a hand-written `mkcd.fish`.
+
+```console
+$ ./shellsmith show mkcd
+function mkcd
+    mkdir -p -- "$argv[1]"; and cd -- "$argv[1]"
+end
+
+$ ./shellsmith test mkcd --syntax-only
+Fish syntax passed. Functional behavior untested.
+```
 
 ## Commands
 
-| Command | Behavior |
-| --- | --- |
-| `shellsmith create` | Describe, draft, review, and install a new function. |
-| `shellsmith list` | List regular `.fish` files in the user’s Fish functions directory, including manually created functions. |
-| `shellsmith show NAME` | Show the source of a function. |
-| `shellsmith test NAME` | Check syntax, run approved isolated functional tests, and offer a repair if a check fails. Use `--syntax-only` to skip functional tests. |
-| `shellsmith repair NAME` | Describe a problem, review a diagnosis and proposed changes, and approve a replacement. |
-| `shellsmith explain NAME` | Send a function’s source to Codex for an explanation. |
-| `shellsmith edit NAME` | Send the source and a change request to Codex, then validate and preview the draft before asking to replace the file. |
-| `shellsmith rename NAME [NEW_NAME]` | Review and approve a change to the filename and a leading, unquoted function declaration. Review references to the old name separately. |
-| `shellsmith delete NAME` | Ask before removing a function file. |
-| `shellsmith help` | Show usage. |
+Use `./shellsmith` from the checkout, or add the checkout directory to your `PATH` to run `shellsmith` from anywhere.
 
-Management commands work with regular files in the user’s Fish functions directory. Codex receives source, problem reports, clarification answers and relevant test diagnostics when drafting repairs. Omit secrets. Only use model-assisted commands with material you can share with your configured model service.
+| Command | What it does | Uses Codex |
+| --- | --- | --- |
+| `shellsmith create` | Draft, review, and install a new function. | Yes |
+| `shellsmith list` | List function files in your Fish configuration. | No |
+| `shellsmith show NAME` | Print the function source. | No |
+| `shellsmith test NAME --syntax-only` | Check syntax without running the function. | No |
+| `shellsmith test NAME` | Check syntax, run approved tests, and offer repairs on failure. | Optional |
+| `shellsmith repair NAME` | Report a problem, review the diagnosis and diff, and approve a replacement. | Yes |
+| `shellsmith explain NAME` | Get an explanation of the function from its source. | Yes |
+| `shellsmith edit NAME` | Describe a change and review the checked draft before replacement. | Yes |
+| `shellsmith rename NAME [NEW_NAME]` | Preview and confirm a new filename and function declaration. | No |
+| `shellsmith delete NAME` | Confirm removal of a function file. | No |
+| `shellsmith help` | Show usage. | No |
+
+**Renaming** requires a leading, unquoted function declaration. Update references to the old name separately.
+
+**Removing ShellSmith** leaves installed functions in place. Remove the checkout from your `PATH` and delete the checkout. You can manage the remaining files directly in the `functions` directory under your Fish configuration.
 
 ## What happens during creation
 
-ShellSmith sends your description and any clarification answers to the model through Codex. Drafting uses the existing Codex sign-in and requires model access. ShellSmith launches Codex from a temporary directory with read-only sandboxing, ephemeral sessions, and user configuration disabled.
-
-ShellSmith checks names against a fresh Fish process and its function paths. Aliases or functions defined only in your current interactive session may escape detection. ShellSmith shows the draft, explanation and examples, checks syntax with `fish --no-execute` and offers isolated functional tests. Review the code before agreeing to install it. Installation creates a new file and refuses to replace an existing one.
+1. **Describe the command.** ShellSmith launches Codex in a temporary directory with read-only sandboxing, an ephemeral session, and user configuration disabled.
+2. **Check the name.** A fresh Fish process checks for conflicts using its command lookup and function paths. It may miss aliases or functions defined only in your current session.
+3. **Review and test.** Codex drafts the function using your chosen name. ShellSmith runs `fish --no-config --no-execute` to check syntax. Functional tests are optional.
+4. **Install.** Confirm the destination to create `NAME.fish`. Creation refuses to overwrite an existing file.
 
 ## Functional tests and repairs
 
-Functional testing requires Linux, Bubblewrap (`bwrap`), and a Fish executable under `/usr`. ShellSmith reports sandbox startup errors rather than running the function outside the sandbox.
+Isolated tests require **Linux**, **Bubblewrap** (`bwrap`) with permission to create the sandbox, and a **Fish executable under `/usr`**. If the sandbox cannot start, ShellSmith reports the error and lets you retry. It never falls back to running the candidate outside the sandbox.
 
-`create` offers a functional test plan before installation. For an existing function, `shellsmith test NAME` can ask Codex to propose a plan. Review the literal arguments, expected results, and mocked tool calls before approving it. Shellsmith saves approved plans under `shellsmith/tests` inside your Fish configuration directory. Each plan is tied to the exact reviewed source. Editing a function outside the repair flow may require a new plan.
+- **Review the plan.** During creation or with `./shellsmith test NAME`, you can ask Codex to propose tests. Check the arguments, expected results, and mocked tool calls. Suggest changes before approval. Approved plans live under `shellsmith/tests` in your Fish configuration and apply to the exact source you reviewed.
+- **Check the behavior.** Each case runs in a fresh sandbox. The runner checks success or failure, exact standard output, and arguments passed to mock tools. For example, it can check what a function would send to `hyprctl` without connecting to Hyprland. Verify live behavior separately.
+- **Review repairs.** If a check fails, you can authorize Codex to propose fixes. ShellSmith shows each diff and reruns the same approved tests. All approved checks must pass before installation or replacement. Each attempt uses your Codex account.
 
-The runner starts a separate sandbox for each case. It checks exit status, exact standard output, and arguments passed to fake dependencies. For example, a monitor command can verify the request it would send to `hyprctl` without connecting to Hyprland. Live behavior still needs separate verification.
-
-If a syntax check or functional test fails, you can authorize a repair loop. ShellSmith shows each proposed change and checks the new draft against the same approved tests. After every two unsuccessful attempts, you can give Codex more context, continue or type `/cancel`. Codex can also ask specific questions when blocked. Each attempt uses your Codex account. Ctrl-C cancels before installation.
-
-If the runner cannot start, ShellSmith shows the error and lets you retry with the same draft after fixing the environment. It never runs the candidate outside the sandbox. If a proposed plan is unsuitable, suggest a different test before approving it. Once approved, all checks must pass before installation or replacement.
+After every two unsuccessful attempts, add context, continue, or enter `/cancel`. Codex may also ask for clarification. Press **Ctrl+C** to cancel before installation.
 
 ### Repair an installed command
 
+If you have a function named `font-size`, run the following from the checkout.
+
 ```sh
-shellsmith repair font-size
+./shellsmith repair font-size
 ```
 
-Describe the exact invocation, observed output and expected result. For example, “`font-size 12.5` says the size must be positive. I expected it to save 12.5.” ShellSmith sends the report to Codex even when existing tests pass. If there is no saved plan, you can request tests for the reported problem or review a syntax-only repair. Review the diff before approving replacement. Verify the result in your real environment, especially when tests mock external tools.
+Include the invocation, observed behavior, and expected result in your report.
+
+> `font-size 12.5` says the size must be positive. I expected it to save 12.5.
+
+ShellSmith sends the report to Codex even if existing tests pass. If there’s no saved plan, request tests for the reported problem or review a syntax-only repair. Approve the replacement only after reviewing the diff.
 
 ## Architecture
 
-The Python standard library handles prompts, structured responses, and subprocesses. The creation workflow calls a small Codex module for drafting and a Fish module for command discovery, syntax checks, and installation. Additional AI CLIs can supply the same draft fields through their own integration. Additional shells can provide their own discovery, validation, and installation rules. This version ships with Codex and Fish.
+The [Python CLI](shellsmith_core/cli.py) coordinates prompts and approvals. The [Codex integration](shellsmith_core/codex.py) requests structured drafts and explanations. The [Fish integration](shellsmith_core/fish.py) handles discovery, syntax checks, and installation. The [test runner](shellsmith_core/testing.py) stores plans and runs each case in Bubblewrap.
+
+To run the [test suite](tests/) from the checkout, use the Linux prerequisites above. The tests use a mock Codex backend.
+
+```sh
+python3 -m unittest discover -s tests
+```
 
 ## License
 
