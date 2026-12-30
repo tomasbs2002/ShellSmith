@@ -1,25 +1,44 @@
 <h1 align="center">ShellSmith</h1>
 
 <p align="center">
-  Describe a command. Review the Fish function. Choose whether to install it.
+  Draft Fish functions with Codex. Review and test them before you install.
 </p>
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#commands">Commands</a> ·
-  <a href="#functional-tests-and-repairs">Testing and repair</a> ·
-  <a href="LICENSE">MIT license</a>
+  <a href="#functional-tests-and-repairs">Tests</a> ·
+  <a href="LICENSE">MIT</a>
 </p>
 
-ShellSmith uses the Codex CLI to draft Fish functions from plain English. Each command lives in an ordinary `.fish` file you can read, edit, and run without ShellSmith or Codex. You can also manage functions you wrote yourself.
+![ShellSmith shows the source of mkcd and confirms that Fish syntax passed. Functional behavior is untested.](docs/example.png)
+
+ShellSmith turns a plain English request into a standalone `.fish` file. You choose what gets installed. The function works in Fish even if you remove ShellSmith.
 
 ## Quick start
 
-Run the examples from the repository root with **Python 3.9+** and **Fish** on your `PATH`. No third-party Python packages are required. You can [inspect existing functions](#inspect-existing-functions-without-codex) without signing in.
+Run the examples from the repository root with **Python 3.9+** and **Fish** on your `PATH`. No third-party Python packages are required.
+
+### Inspect functions locally
+
+```sh
+./shellsmith list
+```
+
+No Codex account is needed. This lists regular `.fish` files in your Fish functions directory, including ones you wrote yourself. If the list is empty, [create your first function](#create-your-first-function).
+
+Use a listed name without the extension. The session above uses [a hand-written `mkcd.fish`](docs/mkcd.fish).
+
+```sh
+./shellsmith show mkcd
+./shellsmith test mkcd --syntax-only
+```
+
+A successful syntax check prints `Fish syntax passed. Functional behavior untested.` It does not run the function.
 
 ### Create your first function
 
-For drafting, put the **Codex CLI** on your `PATH` and sign in with an account that has model access.
+Put the **Codex CLI** on your `PATH` and sign in with an account that has model access.
 
 > [!NOTE]
 > Codex receives your request and clarification answers. Depending on the command, it may also receive function source, problem reports, and test diagnostics. Omit secrets and only share material suitable for your configured model service.
@@ -32,7 +51,7 @@ Try this request at the prompt.
 
 > Create a directory and move into it. Make missing parent directories and only change directories if creation succeeds. Handle paths with spaces.
 
-Choose a suggested name or enter your own, such as `mkcd`. Review the source, explanation, and usage examples. ShellSmith checks the syntax and offers [isolated tests](#functional-tests-and-repairs) before asking to install the file.
+Choose a suggested name or enter `mkcd` if it’s available. [Review the draft](#what-happens-during-creation) and decide whether to run [isolated tests](#functional-tests-and-repairs) before approving installation.
 
 If you installed it as `mkcd`, try it in Fish.
 
@@ -42,26 +61,6 @@ pwd
 ```
 
 Your working directory should now end in `/demo/my project`.
-
-### Inspect existing functions without Codex
-
-```sh
-./shellsmith list
-```
-
-This lists regular `.fish` files in your Fish functions directory. An empty directory produces no output. Use a listed name without the extension to inspect the source or check syntax.
-
-For example, here’s a local session with a hand-written `mkcd.fish`.
-
-```console
-$ ./shellsmith show mkcd
-function mkcd
-    mkdir -p -- "$argv[1]"; and cd -- "$argv[1]"
-end
-
-$ ./shellsmith test mkcd --syntax-only
-Fish syntax passed. Functional behavior untested.
-```
 
 ## Commands
 
