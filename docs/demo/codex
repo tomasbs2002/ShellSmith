@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""Replay the four reviewed Codex responses for the README recording only."""
+import json
+from pathlib import Path
+import sys
+
+here = Path(__file__).resolve().parent
+question, names, draft, plan = json.loads((here / "replies.json").read_text())
+context = json.loads(sys.stdin.read().splitlines()[-1])
+source = (here / "dev.fish").read_text()
+if "source" in context:
+    if context["source"] != source or "previous_plan" in context:
+        sys.exit("Unexpected test request")
+    reply = plan
+elif "name" in context:
+    if context["name"] != "dev":
+        sys.exit("Expected the demo name dev")
+    reply = dict(draft, source=source)
+else:
+    reply = names if context["clarifications"] else question
+Path(sys.argv[sys.argv.index("--output-last-message") + 1]).write_text(json.dumps(reply))

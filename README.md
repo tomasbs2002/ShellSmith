@@ -1,7 +1,15 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/anvil-dark.svg">
+    <img src="docs/anvil-light.svg" width="96" alt="">
+  </picture>
+</p>
+
 <h1 align="center">ShellSmith</h1>
 
 <p align="center">
-  Draft Fish functions with Codex. Review and test them before you install.
+  <strong>Build a shell that works the way you do.</strong><br>
+  Describe a command. Codex drafts a Fish function you can review, test and keep.
 </p>
 
 <p align="center">
@@ -11,34 +19,21 @@
   <a href="LICENSE">MIT</a>
 </p>
 
-![ShellSmith shows the source of mkcd and confirms that Fish syntax passed. Functional behavior is untested.](docs/example.png)
+**What happens when two projects match?** In this example, `dev api` jumps straight to `atlas-api`. With `dev atlas`, you get a choice.
 
-ShellSmith turns a plain English request into a standalone `.fish` file. You choose what gets installed. The function works in Fish even if you remove ShellSmith.
+<p align="center">
+  <img src="docs/example.gif" alt="ShellSmith asks how to handle ties and tests dev. In Fish, dev api opens atlas-api. With dev atlas, choosing 2 opens atlas-web.">
+</p>
+
+This [shortened replay](docs/demo/README.md) uses saved replies from a real Codex session. The three isolated tests cover invalid arguments. The final menu runs in Fish with two sample folders.
 
 ## Quick start
 
-Run the examples from the repository root with **Python 3.9+** and **Fish** on your `PATH`. No third-party Python packages are required.
-
-### Inspect functions locally
-
-```sh
-./shellsmith list
-```
-
-No Codex account is needed. This lists regular `.fish` files in your Fish functions directory, including ones you wrote yourself. If the list is empty, [create your first function](#create-your-first-function).
-
-Use a listed name without the extension. The session above uses [a hand-written `mkcd.fish`](docs/mkcd.fish).
-
-```sh
-./shellsmith show mkcd
-./shellsmith test mkcd --syntax-only
-```
-
-A successful syntax check prints `Fish syntax passed. Functional behavior untested.` It does not run the function.
+Run these commands from the checkout with **Python 3.9+** and **Fish** on your `PATH`. You don't need any third-party Python packages.
 
 ### Create your first function
 
-Put the **Codex CLI** on your `PATH` and sign in with an account that has model access.
+Sign in to the **Codex CLI** with model access and make sure `codex` is on your `PATH`. For [isolated tests](#functional-tests-and-repairs), you'll also need Linux and Bubblewrap.
 
 > [!NOTE]
 > Codex receives your request and clarification answers. Depending on the command, it may also receive function source, problem reports, and test diagnostics. Omit secrets and only share material suitable for your configured model service.
@@ -47,20 +42,43 @@ Put the **Codex CLI** on your `PATH` and sign in with an account that has model 
 ./shellsmith create
 ```
 
-Try this request at the prompt.
+Try the request from the recording.
 
-> Create a directory and move into it. Make missing parent directories and only change directories if creation succeeds. Handle paths with spaces.
+> Jump to a folder in ~/Projects by part of its name. Ask me how to handle ties.
 
-Choose a suggested name or enter `mkcd` if it’s available. [Review the draft](#what-happens-during-creation) and decide whether to run [isolated tests](#functional-tests-and-repairs) before approving installation.
+When asked about multiple matches, describe the behavior you want.
 
-If you installed it as `mkcd`, try it in Fish.
+> Show a numbered list in alphabetical order and let me choose. Match literal text ignoring case. Stay put on bad input or no match.
+
+Choose a suggestion or enter `dev` as a custom name if it's available. [Review the draft](#what-happens-during-creation), decide whether to run tests and confirm the destination. Codex replies can vary. The [recorded function](docs/demo/dev.fish) searches recursively and uses GNU `find`, `sort` and `seq`.
+
+If you installed it as `dev`, try it in Fish. If Fish can't find the new command, open a fresh Fish session. Replace `atlas` with part of a folder name under `~/Projects`.
 
 ```fish
-mkcd "demo/my project"
+dev atlas
 pwd
 ```
 
-Your working directory should now end in `/demo/my project`.
+The installed function is a standalone `.fish` file. You can keep using it even if you remove ShellSmith.
+
+### Inspect functions locally
+
+You can list and inspect functions without Codex, including ones you wrote yourself.
+
+```sh
+./shellsmith list
+```
+
+Use a listed name without the extension. These commands show the source of `dev` and check its syntax.
+
+```sh
+./shellsmith show dev
+./shellsmith test dev --syntax-only
+```
+
+A successful syntax check prints `Fish syntax passed. Functional behavior untested.` It does not run the function.
+
+[See a syntax check](docs/example.png) for a [handwritten function](docs/mkcd.fish) · [Recording instructions](docs/mkcd.tape)
 
 ## Commands
 
@@ -87,16 +105,17 @@ Use `./shellsmith` from the checkout, or add the checkout directory to your `PAT
 ## What happens during creation
 
 1. **Describe the command.** ShellSmith launches Codex in a temporary directory with read-only sandboxing, an ephemeral session, and user configuration disabled.
-2. **Check the name.** A fresh Fish process checks for conflicts using its command lookup and function paths. It may miss aliases or functions defined only in your current session.
-3. **Review and test.** Codex drafts the function using your chosen name. ShellSmith runs `fish --no-config --no-execute` to check syntax. Functional tests are optional.
-4. **Install.** Confirm the destination to create `NAME.fish`. Creation refuses to overwrite an existing file.
+2. **Resolve ambiguity.** Codex may ask a question before suggesting names.
+3. **Check the name.** A fresh Fish process checks for conflicts using its command lookup and function paths. It may miss aliases or functions defined only in your current session.
+4. **Review and test.** Codex drafts the function using your chosen name. ShellSmith runs `fish --no-config --no-execute` to check syntax. Functional tests are optional.
+5. **Install.** Confirm the destination to create `NAME.fish`. Creation refuses to overwrite an existing file.
 
 ## Functional tests and repairs
 
 Isolated tests require **Linux**, **Bubblewrap** (`bwrap`) with permission to create the sandbox, and a **Fish executable under `/usr`**. If the sandbox cannot start, ShellSmith reports the error and lets you retry. It never falls back to running the candidate outside the sandbox.
 
 - **Review the plan.** During creation or with `./shellsmith test NAME`, you can ask Codex to propose tests. Check the arguments, expected results, and mocked tool calls. Suggest changes before approval. Approved plans live under `shellsmith/tests` in your Fish configuration and apply to the exact source you reviewed.
-- **Check the behavior.** Each case runs in a fresh sandbox. The runner checks success or failure, exact standard output, and arguments passed to mock tools. For example, it can check what a function would send to `hyprctl` without connecting to Hyprland. Verify live behavior separately.
+- **Check the behavior.** Each case runs in a fresh sandbox. The runner checks success or failure, exact standard output, and arguments passed to mock tools. For example, it can check what a function would send to `hyprctl` without connecting to Hyprland. The runner cannot enter a menu choice or check the final working directory. Verify those in Fish.
 - **Review repairs.** If a check fails, you can authorize Codex to propose fixes. ShellSmith shows each diff and reruns the same approved tests. All approved checks must pass before installation or replacement. Each attempt uses your Codex account.
 
 After every two unsuccessful attempts, add context, continue, or enter `/cancel`. Codex may also ask for clarification. Press **Ctrl+C** to cancel before installation.

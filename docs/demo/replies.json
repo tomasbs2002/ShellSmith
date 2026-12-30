@@ -1,0 +1,69 @@
+[
+  {
+    "question": "When multiple folders match, should I show an interactive picker, list the matches, or jump to the first match?",
+    "names": []
+  },
+  {
+    "question": "",
+    "names": [
+      "projhop",
+      "pjump",
+      "project-go"
+    ]
+  },
+  {
+    "explanation": "Recursively searches folder names under ~/Projects using literal, case-insensitive matching. A single match opens immediately. Multiple matches appear in alphabetical path order with numbered choices. Invalid input or no matches leaves your current directory unchanged.",
+    "usage": "dev api\n dev 'My Project'\n dev 'app.v2'\n\nWhen multiple folders match, enter the displayed number to jump to that folder."
+  },
+  {
+    "cases": [
+      {
+        "description": "Reject a missing search term without searching for folders.",
+        "args": [],
+        "outcome": "failure",
+        "stdout": "",
+        "mocks": [
+          {
+            "tool": "find",
+            "exit_code": 0,
+            "stdout": "",
+            "calls": []
+          }
+        ]
+      },
+      {
+        "description": "Reject an empty search term without searching for folders.",
+        "args": [
+          ""
+        ],
+        "outcome": "failure",
+        "stdout": "",
+        "mocks": [
+          {
+            "tool": "find",
+            "exit_code": 0,
+            "stdout": "",
+            "calls": []
+          }
+        ]
+      },
+      {
+        "description": "Reject multiple arguments without searching for folders.",
+        "args": [
+          "foo",
+          "bar"
+        ],
+        "outcome": "failure",
+        "stdout": "",
+        "mocks": [
+          {
+            "tool": "find",
+            "exit_code": 0,
+            "stdout": "",
+            "calls": []
+          }
+        ]
+      }
+    ]
+  }
+]
