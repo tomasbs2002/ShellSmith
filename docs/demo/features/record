@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Run from the repo root. Each recording gets a new Fish configuration.
+set -eu
+case "${1-}" in
+  edit|explain) fixture=docs/mkcd.fish ;;
+  manage) fixture=docs/demo/features/projects.fish ;;
+  test) fixture=docs/demo/features/scale.fish ;;
+  repair) fixture=docs/demo/features/font-size.fish ;;
+  *) echo "Usage: $0 edit|explain|manage|test|repair" >&2; exit 2 ;;
+esac
+vhs=$(command -v vhs)
+stage=$(mktemp -d)
+echo "Stage: $stage"
+mkdir -p "$stage/home/.config/fish/functions" "$stage/home/Projects"
+cp "$fixture" "$stage/home/.config/fish/functions/"
+cp -r shellsmith shellsmith_core docs "$stage/"
+cd "$stage"
+demo=$stage/docs/demo/features
+run() {
+  env -i HOME="$stage/home" PATH="$demo:$stage:/usr/bin:/bin" LC_ALL=C.UTF-8 timeout 90 "$@"
+}
+run "$vhs" validate "$demo/$1.tape"
+if [[ $1 == test ]]; then
+  # Approve the reviewed plan once, then record a rerun.
+  printf 'y\ny\n' | run shellsmith test scale
+fi
+run "$vhs" "$demo/$1.tape"
+test -s "$1.gif"
+echo "Review $stage/$1.gif"

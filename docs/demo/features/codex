@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Scripted offline answers for these examples only. No live Codex requests."""
+import json
+from pathlib import Path
+import sys
+
+here = Path(__file__).resolve().parent
+request = json.loads(sys.stdin.read().splitlines()[-1])
+name = request["name"]
+if name not in ("mkcd", "font-size", "scale"):
+    sys.exit("Unknown demo function")
+fixture = here.parent.parent / "mkcd.fish" if name == "mkcd" else here / (name + ".fish")
+source = fixture.read_text()
+if request.get("existing_source", request.get("source")) != source:
+    sys.exit("Unexpected demo source")
+
+if name == "mkcd":
+    if "existing_source" in request:
+        if request["request"] != "Can you warn me if I forget to quote a folder name?":
+            sys.exit("Unexpected edit request")
+        answer = {
+            "source": """function mkcd
+    if test (count $argv) -ne 1
+        echo "Usage: mkcd 'Trip photos'" >&2
+        return 2
+    end
+    mkdir -p -- "$argv[1]"
+    and cd -- "$argv[1]"
+end
+""",
+            "explanation": "Quote the name if it has spaces.",
+            "usage": "mkcd 'Trip photos'",
+        }
+    else:
+        answer = {"explanation": """mkcd 'Trip photos'
+
+Creates the folder and any
+missing parents. Changes into it
+only if mkdir succeeds.
+
+Uses just the first argument.
+Quote names that contain spaces."""}
+elif name == "scale":
+    def check(label, value, outcome, code=0):
+        calls = [] if value == "bad" else [["--output", "eDP-1", "--scale", value]]
+        return {"description": label, "args": [value], "outcome": outcome, "stdout": "",
+                "mocks": [{"tool": "wlr-randr", "exit_code": code, "stdout": "", "calls": calls}]}
+
+    answer = {"cases": [
+        check("1.25 calls wlr-randr", "1.25", "success"),
+        check("bad input skips wlr-randr", "bad", "failure"),
+        check("tool errors propagate", "1.25", "failure", 1),
+    ]}
+elif "failures" in request:
+    if not request["failures"] or request["discussion"]:
+        sys.exit("Expected the original decimal failure")
+    answer = {
+        "explanation": "Only integers match. Test for a positive number instead.",
+        "source": source.replace("string match -qr '^[1-9]\\d*$' -- $n", 'test "$n" -gt 0'),
+        "question": "",
+    }
+else:
+    answer = {"cases": [
+        {"description": "12.5 works as a font size", "args": ["12.5"], "outcome": "success",
+         "stdout": "font_size 12.5\n", "mocks": []},
+        {"description": "zero is too small", "args": ["0"], "outcome": "failure",
+         "stdout": "", "mocks": []},
+    ]}
+
+Path(sys.argv[sys.argv.index("--output-last-message") + 1]).write_text(json.dumps(answer))
